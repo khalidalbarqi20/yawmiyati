@@ -20,6 +20,8 @@ jobs:
         run: flutter create . --platforms=android --org com.khalid --project-name yawmiyati
       - name: Set app label
         run: sed -i 's/android:label="[^"]*"/android:label="يومياتي"/' android/app/src/main/AndroidManifest.xml
+      - name: Patch Android (permissions, receivers, desugaring)
+        run: python3 tool/patch_android.py
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4

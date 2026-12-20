@@ -1,9 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'db.dart';
 import 'home_screen.dart';
+import 'notifications.dart';
+import 'settings_screen.dart';
 import 'tasks_screen.dart';
 
-void main() => runApp(const YawmiyatiApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const YawmiyatiApp());
+  try {
+    await NotificationService.init();
+    dataVersion.addListener(NotificationService.requestReschedule);
+    await NotificationService.handleLaunch();
+  } catch (e) {
+    debugPrint('notifications init failed: $e');
+  }
+}
 
 class YawmiyatiApp extends StatelessWidget {
   const YawmiyatiApp({super.key});
@@ -12,6 +25,7 @@ class YawmiyatiApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'يومياتي',
+      navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
       locale: const Locale('ar'),
       supportedLocales: const [Locale('ar')],
@@ -41,7 +55,7 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _index = 0;
 
   static const _titles = ['الرئيسية', 'المهام', 'سجلي', 'التقارير', 'الإعدادات'];
@@ -54,16 +68,36 @@ class _HomeShellState extends State<HomeShell> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      dataVersion.value++;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(_titles[_index])),
       body: IndexedStack(
         index: _index,
-        children: [
-          const HomeScreen(),
-          const TasksScreen(),
-          for (final i in [2, 3, 4])
-            Center(child: Text('${_titles[i]} - قريباً')),
+        children: const [
+          HomeScreen(),
+          TasksScreen(),
+          Center(child: Text('سجلي - قريباً')),
+          Center(child: Text('التقارير - قريباً')),
+          SettingsScreen(),
         ],
       ),
       bottomNavigationBar: NavigationBar(
