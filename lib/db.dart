@@ -17,7 +17,7 @@ class AppDb {
     final path = p.join(await getDatabasesPath(), 'yawmiyati.db');
     return openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: (d, v) async {
         await d.execute('''
           CREATE TABLE tasks(
@@ -34,6 +34,8 @@ class AppDb {
             question TEXT,
             enabled INTEGER NOT NULL DEFAULT 1,
             deleted INTEGER NOT NULL DEFAULT 0,
+            followup_count INTEGER NOT NULL DEFAULT 2,
+            followup_interval INTEGER NOT NULL DEFAULT 15,
             tz TEXT,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
@@ -52,6 +54,14 @@ class AppDb {
             UNIQUE(task_id, date)
           )
         ''');
+      },
+      onUpgrade: (d, oldV, newV) async {
+        if (oldV < 2) {
+          await d.execute(
+              'ALTER TABLE tasks ADD COLUMN followup_count INTEGER NOT NULL DEFAULT 2');
+          await d.execute(
+              'ALTER TABLE tasks ADD COLUMN followup_interval INTEGER NOT NULL DEFAULT 15');
+        }
       },
     );
   }
@@ -157,5 +167,29 @@ class AppDb {
         whereArgs: [taskId, date],
       );
     }
+  }
+
+  /// يسجّل "غير مجاب" للمواعيد اللي انتهت مهلتها بدون أي رد (آخر 30 يوم).
+  Future<int> markUnanswered() async {
+    final tasks = await allTasks();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    var changed = 0;
+    for (var back = 0; back <= 30; back++) {
+      final day = DateTime(today.year, today.month, today.day - back);
+      final key = dateKey(day);
+      final res = await responsesForDate(key);
+      for (final t in tasks) {
+        if (t.id == null || !t.occursOn(day)) continue;
+        if (res.containsKey(t.id)) continue;
+        // مهمة أُضيفت بعد موعد هذا اليوم لا تُحسب فائتة
+        if (t.createdAt != null && t.dueAt(day).isBefore(t.createdAt!)) continue;
+        if (now.isAfter(t.unansweredAfter(day))) {
+          await saveResponse(t.id!, key, 'unanswered');
+          changed++;
+        }
+      }
+    }
+    return changed;
   }
 }

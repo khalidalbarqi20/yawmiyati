@@ -27,6 +27,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _load() async {
+    await AppDb.instance.markUnanswered();
     final today = DateTime.now();
     final all = await AppDb.instance.allTasks();
     final todays = all.where((t) => t.occursOn(today)).toList()
@@ -108,16 +109,19 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _card(Task t) {
     final r = _responses[t.id];
     final now = DateTime.now();
-    final due = DateTime(now.year, now.month, now.day, t.hour, t.minute);
+    final today = DateTime(now.year, now.month, now.day);
     String status;
     Color color;
     if (r == null) {
-      if (now.isAfter(due)) {
+      if (now.isBefore(t.dueAt(today))) {
+        status = 'قادمة';
+        color = Colors.blueGrey;
+      } else if (now.isAfter(t.unansweredAfter(today))) {
         status = 'غير مجاب';
         color = Colors.orange;
       } else {
-        status = 'قادمة';
-        color = Colors.blueGrey;
+        status = 'بانتظار ردك';
+        color = Colors.orange;
       }
     } else if (r.status == 'done') {
       status = 'تم';
@@ -125,6 +129,9 @@ class _HomeScreenState extends State<HomeScreen> {
     } else if (r.status == 'missed') {
       status = 'لم تُنجز: ${r.reason ?? ''}';
       color = Theme.of(context).colorScheme.error;
+    } else if (r.status == 'unanswered') {
+      status = 'غير مجاب';
+      color = Colors.orange;
     } else {
       status = 'مؤجلة إلى ${r.postponedTo ?? ''}';
       color = Colors.amber.shade800;

@@ -20,6 +20,8 @@ class _TaskFormState extends State<TaskForm> {
   final Set<int> _days = {};
   late DateTime _start;
   DateTime? _end;
+  int _fCount = 2;
+  int _fInterval = 15;
 
   @override
   void initState() {
@@ -37,6 +39,8 @@ class _TaskFormState extends State<TaskForm> {
       _days.addAll(t.repeatDays);
       _start = t.startDate;
       _end = t.endDate;
+      _fCount = t.followupCount;
+      _fInterval = t.followupInterval;
     }
   }
 
@@ -102,6 +106,8 @@ class _TaskFormState extends State<TaskForm> {
       repeatDays: _repeat == 'weekly' ? (_days.toList()..sort()) : [],
       question: q.isEmpty ? null : q,
       enabled: widget.task?.enabled ?? true,
+      followupCount: _fCount,
+      followupInterval: _fInterval,
     );
     if (task.id == null) {
       await AppDb.instance.insertTask(task);
@@ -219,6 +225,36 @@ class _TaskFormState extends State<TaskForm> {
                 border: OutlineInputBorder(),
               ),
             ),
+            const SizedBox(height: 16),
+            const Text('كم مرة نعيد التذكير إذا ما ردّيت؟'),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final c in followupCounts)
+                  ChoiceChip(
+                    label: Text(c == 0 ? 'بدون' : '$c'),
+                    selected: _fCount == c,
+                    onSelected: (_) => setState(() => _fCount = c),
+                  ),
+              ],
+            ),
+            if (_fCount > 0) ...[
+              const SizedBox(height: 12),
+              const Text('كل كم دقيقة؟'),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final i in followupIntervals)
+                    ChoiceChip(
+                      label: Text('$i د'),
+                      selected: _fInterval == i,
+                      onSelected: (_) => setState(() => _fInterval = i),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 24),
             FilledButton(onPressed: _save, child: const Text('حفظ')),
           ],

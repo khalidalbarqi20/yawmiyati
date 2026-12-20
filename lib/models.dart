@@ -44,6 +44,9 @@ const missReasons = [
   'سبب آخر',
 ];
 
+const followupCounts = [0, 1, 2, 3];
+const followupIntervals = [5, 10, 15, 30, 60];
+
 class Task {
   final int? id;
   final String name;
@@ -57,6 +60,9 @@ class Task {
   final List<int> repeatDays;
   final String? question;
   final bool enabled;
+  final int followupCount;
+  final int followupInterval;
+  final DateTime? createdAt;
 
   const Task({
     this.id,
@@ -71,6 +77,9 @@ class Task {
     this.repeatDays = const [],
     this.question,
     this.enabled = true,
+    this.followupCount = 2,
+    this.followupInterval = 15,
+    this.createdAt,
   });
 
   String get timeLabel => '${two(hour)}:${two(minute)}';
@@ -80,6 +89,13 @@ class Task {
     final q = question?.trim() ?? '';
     return q.isNotEmpty ? q : 'هل أنجزت: $name؟';
   }
+
+  /// وقت استحقاق المهمة في يوم معيّن.
+  DateTime dueAt(DateTime day) => DateTime(day.year, day.month, day.day, hour, minute);
+
+  /// بعد هذا الوقت بدون رد تُسجَّل "غير مجاب".
+  DateTime unansweredAfter(DateTime day) =>
+      dueAt(day).add(Duration(minutes: (followupCount + 1) * followupInterval));
 
   String get repeatSummary {
     switch (repeatType) {
@@ -131,6 +147,8 @@ class Task {
         'repeat_days': repeatDays.join(','),
         'question': question,
         'enabled': enabled ? 1 : 0,
+        'followup_count': followupCount,
+        'followup_interval': followupInterval,
       };
 
   factory Task.fromMap(Map<String, Object?> m) {
@@ -148,6 +166,9 @@ class Task {
       repeatDays: daysStr.isEmpty ? [] : daysStr.split(',').map(int.parse).toList(),
       question: m['question'] as String?,
       enabled: (m['enabled'] as int) == 1,
+      followupCount: (m['followup_count'] as int?) ?? 2,
+      followupInterval: (m['followup_interval'] as int?) ?? 15,
+      createdAt: m['created_at'] == null ? null : DateTime.tryParse(m['created_at'] as String),
     );
   }
 }
@@ -155,7 +176,7 @@ class Task {
 class TaskResponse {
   final int taskId;
   final String date;
-  final String status; // done | missed | postponed
+  final String status; // done | missed | postponed | unanswered
   final String? reason;
   final String? postponedTo;
 

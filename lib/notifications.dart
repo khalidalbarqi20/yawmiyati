@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show DartPluginRegistrant;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -12,9 +13,15 @@ final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin(
 
 @pragma('vm:entry-point')
 void notificationTapBackground(NotificationResponse r) {
+  DartPluginRegistrant.ensureInitialized();
   NotificationService.handleResponse(r, background: true);
 }
 
+/// نظام أرقام الإشعارات (لكل مهمة 1000 رقم):
+/// 1..7   = التذكير المتكرر (يومي/أسبوعي)
+/// 10..69 = مواعيد منفردة
+/// 90     = تذكير مؤجل
+/// 100 + (رقم اليوم بالأسبوع * 10) + (1..3) = إشعارات المتابعة
 class NotificationService {
   static bool _ready = false;
   static bool _busy = false;
@@ -93,6 +100,13 @@ class NotificationService {
     return dateKey(d);
   }
 
+  static Future<void> _cancelFollowups(int taskId, String date) async {
+    final wd = parseDateKey(date).weekday;
+    for (var k = 1; k <= 3; k++) {
+      await _plugin.cancel(taskId * 1000 + 100 + wd * 10 + k);
+    }
+  }
+
   static Future<void> handleResponse(NotificationResponse r,
       {required bool background}) async {
     try {
@@ -121,9 +135,12 @@ class NotificationService {
           ? parts[1]
           : _occurrenceDate(task);
 
+      // أي رد يوقف إشعارات المتابعة المعلّقة لهذا اليوم
+      await _cancelFollowups(taskId, date);
+
       if (actionId == 'done') {
         await AppDb.instance.saveResponse(taskId, date, 'done');
-        await _plugin.cancel(taskId * 100 + 90);
+        await _plugin.cancel(taskId * 1000 + 90);
         if (!background) dataVersion.value++;
       } else if (actionId == 'missed') {
         if (!background) await _askReason(task, date);
@@ -260,7 +277,7 @@ class NotificationService {
     TaskResponse? resp,
     AndroidScheduleMode mode,
   ) async {
-    final base = t.id! * 100;
+    final base = t.id! * 1000;
     final answeredToday = resp != null;
     final todayKey = dateKey(DateTime(now.year, now.month, now.day));
 
@@ -272,6 +289,29 @@ class NotificationService {
       if (when.isAfter(now)) {
         await _schedule(base + 90, t, when, mode,
             payload: '${t.id}|$todayKey', title: 'تذكير مؤجل: ${t.name}');
+      }
+    }
+
+    // إشعارات المتابعة (اليوم + يومين قادمين)
+    if (t.followupCount > 0) {
+      for (var i = 0; i < 3; i++) {
+        final d = DateTime(now.year, now.month, now.day + i);
+        if (!t.occursOn(d)) continue;
+        if (i == 0 && resp != null) continue;
+        final due = tz.TZDateTime(tz.local, d.year, d.month, d.day, t.hour, t.minute);
+        for (var k = 1; k <= t.followupCount; k++) {
+          final w = due.add(Duration(minutes: k * t.followupInterval));
+          if (!w.isAfter(now)) continue;
+          await _schedule(
+            base + 100 + d.weekday * 10 + k,
+            t,
+            w,
+            mode,
+            payload: '${t.id}|${dateKey(d)}',
+            title: 'متابعة: ${t.name}',
+            body: 'لم تردّ بعد: ${t.followUpQuestion}',
+          );
+        }
       }
     }
 
@@ -317,12 +357,13 @@ class NotificationService {
     String? payload,
     DateTimeComponents? match,
     String? title,
+    String? body,
   }) async {
     try {
       await _plugin.zonedSchedule(
         id,
         title ?? t.name,
-        t.followUpQuestion,
+        body ?? t.followUpQuestion,
         when,
         _details,
         androidScheduleMode: mode,
