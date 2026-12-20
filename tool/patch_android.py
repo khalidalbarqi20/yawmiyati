@@ -69,3 +69,7 @@ else:
     sys.exit('no app gradle file found')
 
 print('android patched')
+
+with open('android/gradle.properties', 'a', encoding='utf-8') as gp:
+    gp.write('\nkotlin.jvm.target.validation.mode=warning\n')
+print('gradle.properties patched')
