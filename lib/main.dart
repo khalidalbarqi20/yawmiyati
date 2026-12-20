@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'home_screen.dart';
+import 'tasks_screen.dart';
 
 void main() => runApp(const YawmiyatiApp());
 
@@ -55,8 +57,14 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(_titles[_index])),
-      body: Center(
-        child: Text(_titles[_index], style: Theme.of(context).textTheme.headlineMedium),
+      body: IndexedStack(
+        index: _index,
+        children: [
+          const HomeScreen(),
+          const TasksScreen(),
+          for (final i in [2, 3, 4])
+            Center(child: Text('${_titles[i]} - قريباً')),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
