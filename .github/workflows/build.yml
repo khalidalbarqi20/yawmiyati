@@ -23,7 +23,7 @@ jobs:
       - name: Patch Android (permissions, receivers, desugaring)
         run: python3 tool/patch_android.py
       - run: flutter pub get
-      - run: flutter build apk --release
+      - run: flutter build apk --release --no-shrink
       - uses: actions/upload-artifact@v4
         with:
           name: yawmiyati-apk
